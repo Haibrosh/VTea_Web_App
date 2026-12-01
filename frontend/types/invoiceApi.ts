@@ -41,6 +41,11 @@ export interface InvoiceResponse {
   userId: number;
   staffName: string;
   paymentMethod: PaymentMethodEnum;
+  voucherId?: number;
+  voucherCode?: string;
+  subtotal?: number;
+  discountAmount?: number;
+  vat?: number;
   totalAmount: number;
   createdAt: string;
   items: InvoiceDetailResponse[];

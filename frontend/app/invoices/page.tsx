@@ -11,7 +11,6 @@ import {
   DrinkLevel,
   formatSugarIce,
 } from '@/types/pos';
-import { getInvoiceDrinkOptions } from '@/lib/drinkOptionsStorage';
 
 interface GroupedMonth {
   monthYear: string; // e.g. "Tháng 04/2026"
@@ -89,9 +88,12 @@ export default function InvoicesPage() {
   const handleOpenDetail = (invoice: InvoiceResponse) => {
     const formattedCode = `HD${String(invoice.invoiceId).padStart(6, '0')}`;
     const totalAmount = Number(invoice.totalAmount) || 0;
-    const subtotal = Math.round(totalAmount / 1.1);
-    const vat = totalAmount - subtotal;
-    const cachedOptions = getInvoiceDrinkOptions(invoice.invoiceId);
+    const subtotal =
+      invoice.subtotal !== undefined
+        ? Number(invoice.subtotal)
+        : Math.round(totalAmount / 1.1);
+    const vat =
+      invoice.vat !== undefined ? Number(invoice.vat) : totalAmount - subtotal;
 
     const formattedBillData: BillDetailData = {
       invoiceCode: formattedCode,
@@ -106,13 +108,9 @@ export default function InvoicesPage() {
         id: `inv-item-${invoice.invoiceId}-${item.productId}-${index}`,
         quantity: item.quantity,
         sugarLevel:
-          (item.sugarLevel as DrinkLevel | undefined) ??
-          cachedOptions?.[index]?.sugarLevel ??
-          DEFAULT_SUGAR_LEVEL,
+          (item.sugarLevel as DrinkLevel | undefined) ?? DEFAULT_SUGAR_LEVEL,
         iceLevel:
-          (item.iceLevel as DrinkLevel | undefined) ??
-          cachedOptions?.[index]?.iceLevel ??
-          DEFAULT_ICE_LEVEL,
+          (item.iceLevel as DrinkLevel | undefined) ?? DEFAULT_ICE_LEVEL,
         product: {
           id: item.productId,
           name: item.productName,
@@ -322,7 +320,6 @@ export default function InvoicesPage() {
                       <tbody className="divide-y divide-border/50 text-foreground">
                         {filteredInvoices.map((inv) => {
                           const formattedCode = `HD${String(inv.invoiceId).padStart(6, '0')}`;
-                          const cachedOptions = getInvoiceDrinkOptions(inv.invoiceId);
                           const invoiceItems = inv.items || [];
                           return (
                             <tr
@@ -359,13 +356,9 @@ export default function InvoicesPage() {
                                   <div className="space-y-1 max-w-[260px]">
                                     {invoiceItems.slice(0, 2).map((item, idx) => {
                                       const sugar =
-                                        item.sugarLevel ??
-                                        cachedOptions?.[idx]?.sugarLevel ??
-                                        DEFAULT_SUGAR_LEVEL;
+                                        item.sugarLevel ?? DEFAULT_SUGAR_LEVEL;
                                       const ice =
-                                        item.iceLevel ??
-                                        cachedOptions?.[idx]?.iceLevel ??
-                                        DEFAULT_ICE_LEVEL;
+                                        item.iceLevel ?? DEFAULT_ICE_LEVEL;
                                       return (
                                         <div key={`${inv.invoiceId}-summary-${idx}`} className="leading-snug">
                                           <div className="font-medium text-foreground truncate">
