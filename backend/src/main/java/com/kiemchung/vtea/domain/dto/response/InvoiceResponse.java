@@ -17,7 +17,10 @@ public class InvoiceResponse {
     private Integer userId;
     private String staffName;
     private PaymentMethod paymentMethod;
+    private Integer voucherId;
+    private String voucherCode;
     private BigDecimal subtotal;
+    private BigDecimal discountAmount;
     private BigDecimal vat;
     private BigDecimal totalAmount;
     private LocalDateTime createdAt;
@@ -35,8 +38,17 @@ public class InvoiceResponse {
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(PaymentMethod paymentMethod) { this.paymentMethod = paymentMethod; }
 
+    public Integer getVoucherId() { return voucherId; }
+    public void setVoucherId(Integer voucherId) { this.voucherId = voucherId; }
+
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
+
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
+
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
 
     public BigDecimal getVat() { return vat; }
     public void setVat(BigDecimal vat) { this.vat = vat; }

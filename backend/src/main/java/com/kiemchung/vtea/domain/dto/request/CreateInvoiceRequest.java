@@ -15,7 +15,9 @@ public class CreateInvoiceRequest {
 
     private PaymentMethod paymentMethod;
     private List<Item> items = new ArrayList<>();
+    private String voucherCode;
     private BigDecimal subtotal;
+    private BigDecimal discountAmount;
     private BigDecimal vat;
     private BigDecimal totalAmount;
 
@@ -25,8 +27,14 @@ public class CreateInvoiceRequest {
     public List<Item> getItems() { return items; }
     public void setItems(List<Item> items) { this.items = items; }
 
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
+
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
+
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
 
     public BigDecimal getVat() { return vat; }
     public void setVat(BigDecimal vat) { this.vat = vat; }

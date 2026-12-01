@@ -1,5 +1,6 @@
 package com.kiemchung.vtea.application.service.impl;
 
+import com.kiemchung.vtea.application.service.VoucherService;
 import com.kiemchung.vtea.domain.dto.request.CreateInvoiceRequest;
 import com.kiemchung.vtea.domain.dto.response.InvoiceResponse;
 import com.kiemchung.vtea.domain.entity.*;
@@ -38,6 +39,7 @@ class InvoiceServiceImplTest {
     @Mock private ProductRepository productRepository;
     @Mock private ToppingRepository toppingRepository;
     @Mock private UserRepository userRepository;
+    @Mock private VoucherService voucherService;
 
     @InjectMocks
     private InvoiceServiceImpl invoiceService;
@@ -642,6 +644,139 @@ class InvoiceServiceImplTest {
         assertEquals(1, res.getItems().size());
         assertEquals(70, res.getItems().get(0).getSugarLevel());
         assertEquals(50, res.getItems().get(0).getIceLevel());
+    }
+
+    // ===================== Áp dụng Voucher trong Hóa đơn =====================
+
+    @Test
+    void createInvoice_WithValidVoucher_AppliesDiscountCalculatesVatAfterDiscountAndConsumesUsage() {
+        // 2 ly trà sữa (30.000 x 2) = 60.000
+        // Voucher giảm 10.000 -> sau giảm = 50.000 -> VAT 10% = 5.000 -> tổng = 55.000
+        Voucher voucher = new Voucher();
+        voucher.setVoucherId(1);
+        voucher.setCode("GIAM10K");
+        voucher.setDiscountType(DiscountType.FIXED);
+        voucher.setDiscountValue(new BigDecimal("10000"));
+        voucher.setIsActive(true);
+
+        CreateInvoiceRequest.Item item = item(10, 2);
+        CreateInvoiceRequest req = request(item);
+        req.setVoucherCode("GIAM10K");
+        req.setSubtotal(new BigDecimal("60000"));
+        req.setDiscountAmount(new BigDecimal("10000"));
+        req.setVat(new BigDecimal("5000"));
+        req.setTotalAmount(new BigDecimal("55000"));
+
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+        when(voucherService.validateAndGetVoucher("GIAM10K", new BigDecimal("60000"))).thenReturn(voucher);
+        when(voucherService.calculateDiscount(voucher, new BigDecimal("60000"))).thenReturn(new BigDecimal("10000"));
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> {
+            Invoice saved = inv.getArgument(0);
+            saved.setInvoiceId(200);
+            return saved;
+        });
+
+        InvoiceResponse res = invoiceService.createInvoice("staff1", req);
+
+        assertEquals(200, res.getInvoiceId());
+        assertEquals(1, res.getVoucherId());
+        assertEquals("GIAM10K", res.getVoucherCode());
+        assertEquals(new BigDecimal("60000"), res.getSubtotal());
+        assertEquals(new BigDecimal("10000"), res.getDiscountAmount());
+        assertEquals(new BigDecimal("5000"), res.getVat());
+        assertEquals(new BigDecimal("55000"), res.getTotalAmount());
+
+        verify(voucherService, times(1)).consumeVoucherUsage(1);
+        ArgumentCaptor<Invoice> captor = ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(captor.capture());
+        assertEquals(voucher, captor.getValue().getVoucher());
+        assertEquals(new BigDecimal("10000"), captor.getValue().getDiscountAmount());
+        assertEquals(new BigDecimal("55000"), captor.getValue().getTotalAmount());
+    }
+
+    @Test
+    void createInvoice_WithTamperedDiscountAmount_ThrowsAndDoesNotConsumeUsage() {
+        Voucher voucher = new Voucher();
+        voucher.setVoucherId(1);
+        voucher.setCode("GIAM10K");
+
+        CreateInvoiceRequest req = request(item(10, 2));
+        req.setVoucherCode("GIAM10K");
+        req.setDiscountAmount(new BigDecimal("50000")); // client gian lận tiền giảm
+
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+        when(voucherService.validateAndGetVoucher("GIAM10K", new BigDecimal("60000"))).thenReturn(voucher);
+        when(voucherService.calculateDiscount(voucher, new BigDecimal("60000"))).thenReturn(new BigDecimal("10000"));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> invoiceService.createInvoice("staff1", req));
+        assertTrue(ex.getMessage().contains("giảm giá"));
+        verify(voucherService, never()).consumeVoucherUsage(any());
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @Test
+    void createInvoice_WithoutVoucherButNonZeroClientDiscount_Throws() {
+        CreateInvoiceRequest req = request(item(10, 1));
+        req.setDiscountAmount(new BigDecimal("5000")); // không có voucher nhưng vẫn gửi discountAmount
+
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> invoiceService.createInvoice("staff1", req));
+        assertTrue(ex.getMessage().contains("giảm giá"));
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @Test
+    void createInvoice_WhenVoucherConsumeFails_ThrowsAndDoesNotSaveInvoice() {
+        Voucher voucher = new Voucher();
+        voucher.setVoucherId(1);
+        voucher.setCode("GIAM10K");
+
+        CreateInvoiceRequest req = request(item(10, 2));
+        req.setVoucherCode("GIAM10K");
+
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+        when(voucherService.validateAndGetVoucher("GIAM10K", new BigDecimal("60000"))).thenReturn(voucher);
+        when(voucherService.calculateDiscount(voucher, new BigDecimal("60000"))).thenReturn(new BigDecimal("10000"));
+        doThrow(new IllegalArgumentException("Mã giảm giá đã hết lượt sử dụng!"))
+                .when(voucherService).consumeVoucherUsage(1);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> invoiceService.createInvoice("staff1", req));
+        assertTrue(ex.getMessage().contains("hết lượt"));
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @Test
+    void createInvoice_WithBlankVoucherCode_IgnoresVoucher() {
+        CreateInvoiceRequest req = request(item(10, 1));
+        req.setVoucherCode("   ");
+
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InvoiceResponse res = invoiceService.createInvoice("staff1", req);
+
+        assertNull(res.getVoucherCode());
+        assertEquals(BigDecimal.ZERO, res.getDiscountAmount());
+        verifyNoInteractions(voucherService);
+    }
+
+    @Test
+    void getInvoiceById_NullDiscountAmount_DefaultsToZero() {
+        sampleInvoice.setDiscountAmount(null);
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(invoiceRepository.findById(100)).thenReturn(Optional.of(sampleInvoice));
+
+        InvoiceResponse res = invoiceService.getInvoiceById(100, "admin");
+        assertEquals(BigDecimal.ZERO, res.getDiscountAmount());
     }
 }
 
