@@ -283,4 +283,62 @@ class MenuItemServiceImplTest {
         assertThrows(RuntimeException.class, () -> service.deleteMenuItem(99L));
         verify(productRepository, never()).save(any(Product.class));
     }
+
+    @Test
+    void createMenuItem_LongCloudinaryUrlWithinLimit_Success() {
+        String longUrl = "https://res.cloudinary.com/demo-vtea-cloud/image/upload/v1733012345/vtea/products/"
+                + "a".repeat(235) + ".png";
+        assertTrue(longUrl.length() > 255 && longUrl.length() <= 500);
+        createRequest.setImageUrl(longUrl);
+
+        when(productRepository.existsByName("Trà Sữa Truyền Thống")).thenReturn(false);
+        when(categoryRepository.findByNameIgnoreCase("Trà sữa")).thenReturn(Optional.of(sampleCategory));
+        when(productRepository.save(any(Product.class))).thenAnswer(i -> i.getArgument(0));
+
+        MenuItemResponse res = service.createMenuItem(createRequest);
+
+        assertEquals(longUrl, res.getImageUrl());
+        verify(productRepository, times(1)).save(any(Product.class));
+    }
+
+    @Test
+    void updateMenuItem_LongCloudinaryUrlWithinLimit_Success() {
+        String longUrl = "https://res.cloudinary.com/demo-vtea-cloud/image/upload/v1733012345/vtea/products/"
+                + "b".repeat(235) + ".png";
+        assertTrue(longUrl.length() > 255 && longUrl.length() <= 500);
+
+        UpdateMenuItemRequest updateRequest = new UpdateMenuItemRequest();
+        updateRequest.setImageUrl(longUrl);
+
+        when(productRepository.findById(1)).thenReturn(Optional.of(sampleProduct));
+        when(productRepository.save(any(Product.class))).thenAnswer(i -> i.getArgument(0));
+
+        MenuItemResponse res = service.updateMenuItem(1L, updateRequest);
+
+        assertEquals(longUrl, res.getImageUrl());
+        verify(productRepository, times(1)).save(sampleProduct);
+    }
+
+    @Test
+    void createMenuItem_ImageUrlExceeds500Chars_ThrowsIllegalArgumentException() {
+        createRequest.setImageUrl("https://res.cloudinary.com/" + "a".repeat(480));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.createMenuItem(createRequest));
+        assertTrue(ex.getMessage().contains("500"));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    void updateMenuItem_ImageUrlExceeds500Chars_ThrowsIllegalArgumentException() {
+        UpdateMenuItemRequest updateRequest = new UpdateMenuItemRequest();
+        updateRequest.setImageUrl("https://res.cloudinary.com/" + "a".repeat(480));
+
+        when(productRepository.findById(1)).thenReturn(Optional.of(sampleProduct));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.updateMenuItem(1L, updateRequest));
+        assertTrue(ex.getMessage().contains("500"));
+        verify(productRepository, never()).save(any(Product.class));
+    }
 }

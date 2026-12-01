@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 public class InvoiceServiceImpl implements InvoiceService {
 
     private static final BigDecimal VAT_RATE = new BigDecimal("0.10");
+    private static final int DEFAULT_LEVEL = 100;
 
     private final InvoiceRepository invoiceRepository;
     private final ProductRepository productRepository;
@@ -179,10 +180,15 @@ public class InvoiceServiceImpl implements InvoiceService {
                 "Đơn giá món '" + product.getName() + "' không khớp với giá hệ thống!"
         );
 
+        int sugarLevel = resolveLevel(item.getSugarLevel(), "Mức đường");
+        int iceLevel = resolveLevel(item.getIceLevel(), "Mức đá");
+
         InvoiceDetail detail = new InvoiceDetail();
         detail.setProduct(product);
         detail.setQuantity(item.getQuantity());
         detail.setUnitPrice(product.getPrice());
+        detail.setSugarLevel(sugarLevel);
+        detail.setIceLevel(iceLevel);
 
         List<CreateInvoiceRequest.ToppingItem> toppings = item.getToppings();
         if (toppings != null) {
@@ -297,6 +303,15 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
     }
 
+    /** Chuẩn hóa và kiểm tra mức đường/đá (mặc định 100, hợp lệ trong khoảng 0..100). */
+    private int resolveLevel(Integer level, String label) {
+        int resolved = (level == null) ? DEFAULT_LEVEL : level;
+        if (resolved < 0 || resolved > 100) {
+            throw new IllegalArgumentException(label + " phải nằm trong khoảng từ 0 đến 100!");
+        }
+        return resolved;
+    }
+
     /** Chuyển đổi Entity hóa đơn cùng chi tiết giá đã tính sang DTO phản hồi cho client. */
     private InvoiceResponse mapToResponse(Invoice invoice) {
         InvoiceResponse response = new InvoiceResponse();
@@ -316,6 +331,8 @@ public class InvoiceServiceImpl implements InvoiceService {
             item.setProductId(detail.getProduct().getProductId());
             item.setProductName(detail.getProduct().getName());
             item.setQuantity(detail.getQuantity());
+            item.setSugarLevel(detail.getSugarLevel());
+            item.setIceLevel(detail.getIceLevel());
             item.setUnitPrice(detail.getUnitPrice());
             item.setLineTotal(lineTotal);
 
