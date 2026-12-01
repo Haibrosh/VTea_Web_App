@@ -149,8 +149,12 @@ export default function AddMenuItemModal({
       });
 
       onClose();
-    } catch {
-      // Lỗi được thông báo ở service
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Không thể lưu món/hình ảnh. Vui lòng thử lại.";
+      toast.error(message, { id: "upload-toast" });
     } finally {
       setIsSubmitting(false);
     }
