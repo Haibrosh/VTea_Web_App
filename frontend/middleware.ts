@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 // Các route chỉ dành cho ADMIN
-const ADMIN_ONLY_ROUTES = ['/accounts', '/statistics', '/menu'];
+const ADMIN_ONLY_ROUTES = ['/accounts', '/statistics', '/menu', '/vouchers'];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

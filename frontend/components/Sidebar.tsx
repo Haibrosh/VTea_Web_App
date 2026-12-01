@@ -8,6 +8,7 @@ import {
   FileText,
   PieChart,
   ShoppingCart,
+  Ticket,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -19,6 +20,7 @@ const menuItems = [
     adminOnly: false,
   },
   { name: "Thực đơn", path: "/menu", icon: BookOpen, adminOnly: true },
+  { name: "Voucher", path: "/vouchers", icon: Ticket, adminOnly: true },
   { name: "Nhân viên", path: "/accounts", icon: Users, adminOnly: true },
   { name: "Hóa đơn", path: "/invoices", icon: FileText, adminOnly: false },
   { name: "Thống kê", path: "/statistics", icon: PieChart, adminOnly: true },

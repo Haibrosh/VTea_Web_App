@@ -23,6 +23,9 @@ export interface InvoiceHistory {
   customerName: string;
   customerPhone?: string;
   paymentMethod: 'CASH' | 'TRANSFER' | 'CARD' | 'E_WALLET';
+  voucherId?: number | null;
+  voucherCode?: string | null;
+  discountAmount?: number;
   totalAmount: number;
   subtotal: number;
   vat: number;
@@ -34,4 +37,3 @@ export interface MonthlyInvoices {
   totalCount: number;
   invoices: InvoiceHistory[];
 }
-

@@ -88,6 +88,9 @@ export default function InvoicesPage() {
   const handleOpenDetail = (invoice: InvoiceResponse) => {
     const formattedCode = `HD${String(invoice.invoiceId).padStart(6, '0')}`;
     const totalAmount = Number(invoice.totalAmount) || 0;
+    const rawDiscount = Number(invoice.discountAmount);
+    const discountAmount =
+      Number.isFinite(rawDiscount) && rawDiscount > 0 ? rawDiscount : 0;
     const subtotal =
       invoice.subtotal !== undefined
         ? Number(invoice.subtotal)
@@ -102,6 +105,8 @@ export default function InvoicesPage() {
       paymentMethod: invoice.paymentMethod === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản',
       createdAt: invoice.createdAt,
       subtotal,
+      voucherCode: invoice.voucherCode ?? null,
+      discountAmount,
       vat,
       total: totalAmount,
       items: (invoice.items || []).map((item, index) => ({
@@ -250,11 +255,13 @@ export default function InvoicesPage() {
               const staffStr = (inv.staffName || '').toLowerCase();
               const paymentStr = inv.paymentMethod.toLowerCase();
               const idStr = String(inv.invoiceId);
+              const voucherStr = (inv.voucherCode || '').toLowerCase();
 
               return (
                 codeStr.includes(query) ||
                 idStr.includes(query) ||
                 staffStr.includes(query) ||
+                voucherStr.includes(query) ||
                 paymentStr.includes(query) ||
                 (inv.paymentMethod === 'CASH' && 'tiền mặt'.includes(query)) ||
                 (inv.paymentMethod === 'TRANSFER' && 'chuyển khoản'.includes(query))
@@ -394,7 +401,25 @@ export default function InvoicesPage() {
 
                               {/* Tổng tiền */}
                               <td className="py-4 px-6 font-bold text-right text-foreground">
-                                {formatMoney(inv.totalAmount)}
+                                <div>{formatMoney(inv.totalAmount)}</div>
+                                {(() => {
+                                  const rawDisc = Number(inv.discountAmount);
+                                  const validDisc =
+                                    Number.isFinite(rawDisc) && rawDisc > 0
+                                      ? rawDisc
+                                      : 0;
+                                  if (validDisc <= 0) return null;
+                                  return (
+                                    <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-tea-50 text-[11px] font-semibold text-success">
+                                      <span>
+                                        {inv.voucherCode
+                                          ? `${inv.voucherCode}: `
+                                          : 'Giảm: '}
+                                        -{formatMoney(validDisc)}
+                                      </span>
+                                    </div>
+                                  );
+                                })()}
                               </td>
 
                               {/* Nút Chi tiết */}

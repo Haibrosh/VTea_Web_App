@@ -1,6 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import { toast } from 'sonner';
 import {
   Product,
@@ -11,6 +18,8 @@ import {
   DEFAULT_SUGAR_LEVEL,
   DEFAULT_ICE_LEVEL,
 } from '@/types/pos';
+import { ValidateVoucherResponse } from '@/types/voucher';
+import { voucherService } from '@/services/voucherService';
 
 interface CartContextType {
   cartItems: CartItem[];
@@ -35,8 +44,16 @@ interface CartContextType {
   // Quản lý topping trực tiếp trên dòng món
   updateToppingInCart: (cartItemId: string, topping: Topping, delta: number) => void;
   removeToppingFromCart: (cartItemId: string, toppingId: string) => void;
+  // Voucher
+  appliedVoucher: ValidateVoucherResponse | null;
+  voucherError: string | null;
+  isValidatingVoucher: boolean;
+  applyVoucher: (code: string) => Promise<boolean>;
+  removeVoucher: () => void;
+  clearVoucherError: () => void;
   // Thanh toán
   subtotal: number;
+  discountAmount: number;
   vat: number;
   total: number;
   checkout: () => void;
@@ -47,6 +64,10 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<string>('Tiền mặt');
+  const [appliedVoucher, setAppliedVoucher] = useState<ValidateVoucherResponse | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
+  const lastValidatedSubtotalRef = useRef<number | null>(null);
 
   // Load giỏ hàng từ localStorage nếu có
   useEffect(() => {
@@ -188,9 +209,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Xóa tất cả giỏ hàng
-  const clearCart = () => {
+  const clearCart = useCallback(() => {
     setCartItems([]);
-  };
+    setAppliedVoucher(null);
+    setVoucherError(null);
+    lastValidatedSubtotalRef.current = null;
+  }, []);
 
   // Tăng/giảm số lượng 1 topping trên dòng giỏ hàng
   const updateToppingInCart = (
@@ -240,7 +264,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  // Tính tiền
+  // Tính tiền (khớp công thức Cách B tại InvoiceServiceImpl.java)
   const subtotal = cartItems.reduce((sum, item) => {
     const toppingsTotal = item.toppings.reduce(
       (topSum, t) => topSum + t.price * t.quantity,
@@ -249,8 +273,104 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return sum + (item.product.price + toppingsTotal) * item.quantity;
   }, 0);
 
-  const vat = Math.round(subtotal * 0.1);
-  const total = subtotal + vat;
+  const discountAmount = appliedVoucher
+    ? Math.min(Math.max(0, Number(appliedVoucher.discountAmount) || 0), subtotal)
+    : 0;
+  const taxableAmount = Math.max(0, subtotal - discountAmount);
+  const vat = Math.round(taxableAmount * 0.1);
+  const total = taxableAmount + vat;
+
+  const clearVoucherError = useCallback(() => {
+    setVoucherError(null);
+  }, []);
+
+  const removeVoucher = useCallback(() => {
+    setAppliedVoucher(null);
+    setVoucherError(null);
+    lastValidatedSubtotalRef.current = null;
+  }, []);
+
+  const applyVoucher = useCallback(
+    async (rawCode: string): Promise<boolean> => {
+      const normalizedCode = rawCode.trim().toUpperCase();
+      if (!normalizedCode) {
+        setVoucherError('Vui lòng nhập mã giảm giá!');
+        return false;
+      }
+      if (cartItems.length === 0) {
+        setVoucherError('Vui lòng thêm món vào đơn hàng trước khi áp dụng mã!');
+        return false;
+      }
+
+      setIsValidatingVoucher(true);
+      setVoucherError(null);
+      try {
+        const result = await voucherService.validateVoucher(normalizedCode, subtotal);
+        setAppliedVoucher(result);
+        lastValidatedSubtotalRef.current = subtotal;
+        toast.success(result.message || `Áp dụng mã ${result.code} thành công!`);
+        return true;
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : 'Mã giảm giá không hợp lệ!';
+        setAppliedVoucher(null);
+        lastValidatedSubtotalRef.current = null;
+        setVoucherError(message);
+        return false;
+      } finally {
+        setIsValidatingVoucher(false);
+      }
+    },
+    [cartItems.length, subtotal]
+  );
+
+  // Tự động kiểm tra lại voucher khi giỏ hàng hoặc tạm tính thay đổi
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      if (appliedVoucher !== null || voucherError !== null) {
+        setAppliedVoucher(null);
+        setVoucherError(null);
+      }
+      lastValidatedSubtotalRef.current = null;
+      return;
+    }
+
+    if (!appliedVoucher) return;
+    if (lastValidatedSubtotalRef.current === subtotal) return;
+
+    let isCancelled = false;
+    const codeToRevalidate = appliedVoucher.code;
+
+    const timerId = window.setTimeout(async () => {
+      setIsValidatingVoucher(true);
+      try {
+        const updated = await voucherService.validateVoucher(codeToRevalidate, subtotal);
+        if (isCancelled) return;
+        setAppliedVoucher(updated);
+        setVoucherError(null);
+        lastValidatedSubtotalRef.current = subtotal;
+      } catch (err: unknown) {
+        if (isCancelled) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : `Mã ${codeToRevalidate} không còn đủ điều kiện áp dụng.`;
+        setAppliedVoucher(null);
+        lastValidatedSubtotalRef.current = null;
+        setVoucherError(message);
+        toast.error(message);
+      } finally {
+        if (!isCancelled) {
+          setIsValidatingVoucher(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [cartItems.length, subtotal, appliedVoucher, voucherError]);
 
   // Thanh toán
   const checkout = () => {
@@ -262,7 +382,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     toast.success(
       `Thanh toán thành công qua ${paymentMethod}! Tổng tiền: ${new Intl.NumberFormat('vi-VN').format(total)}đ`
     );
-    setCartItems([]);
+    clearCart();
   };
 
   return (
@@ -278,7 +398,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         clearCart,
         updateToppingInCart,
         removeToppingFromCart,
+        appliedVoucher,
+        voucherError,
+        isValidatingVoucher,
+        applyVoucher,
+        removeVoucher,
+        clearVoucherError,
         subtotal,
+        discountAmount,
         vat,
         total,
         checkout,

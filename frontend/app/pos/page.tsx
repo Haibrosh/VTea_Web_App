@@ -69,6 +69,11 @@ export default function PosPage() {
     clearCart,
     cartItems,
     paymentMethod,
+    appliedVoucher,
+    subtotal,
+    discountAmount,
+    vat,
+    total,
   } = useCart();
 
   /**
@@ -141,6 +146,11 @@ export default function PosPage() {
             quantity: t.quantity,
           })),
         })),
+        voucherCode: appliedVoucher?.code,
+        subtotal,
+        discountAmount,
+        vat,
+        totalAmount: total,
       };
 
       // Gửi POST tới backend
@@ -160,6 +170,10 @@ export default function PosPage() {
           ? Number(createdInvoice.vat)
           : totalAmount - subtotalAmount;
 
+      const rawDiscount = Number(createdInvoice.discountAmount);
+      const safeDiscountAmount =
+        Number.isFinite(rawDiscount) && rawDiscount > 0 ? rawDiscount : 0;
+
       const billData: BillDetailData = {
         invoiceCode: `#${createdInvoice.invoiceId}`,
         staffName: createdInvoice.staffName || 'Nhân viên',
@@ -168,6 +182,8 @@ export default function PosPage() {
         createdAt: createdInvoice.createdAt,
         total: totalAmount,
         subtotal: subtotalAmount,
+        voucherCode: createdInvoice.voucherCode ?? null,
+        discountAmount: safeDiscountAmount,
         vat: vatAmount,
         items: createdInvoice.items.map((item, idx) => ({
           id: `inv-item-${idx}`,
@@ -206,7 +222,16 @@ export default function PosPage() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [cartItems, clearCart, paymentMethod]);
+  }, [
+    appliedVoucher,
+    cartItems,
+    clearCart,
+    discountAmount,
+    paymentMethod,
+    subtotal,
+    total,
+    vat,
+  ]);
 
   // Phím tắt bàn phím F1, F12, Escape
   useEffect(() => {
