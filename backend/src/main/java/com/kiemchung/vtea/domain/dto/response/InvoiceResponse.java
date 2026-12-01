@@ -17,7 +17,10 @@ public class InvoiceResponse {
     private Integer userId;
     private String staffName;
     private PaymentMethod paymentMethod;
+    private Integer voucherId;
+    private String voucherCode;
     private BigDecimal subtotal;
+    private BigDecimal discountAmount;
     private BigDecimal vat;
     private BigDecimal totalAmount;
     private LocalDateTime createdAt;
@@ -35,8 +38,17 @@ public class InvoiceResponse {
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(PaymentMethod paymentMethod) { this.paymentMethod = paymentMethod; }
 
+    public Integer getVoucherId() { return voucherId; }
+    public void setVoucherId(Integer voucherId) { this.voucherId = voucherId; }
+
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
+
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
+
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
 
     public BigDecimal getVat() { return vat; }
     public void setVat(BigDecimal vat) { this.vat = vat; }
@@ -55,6 +67,8 @@ public class InvoiceResponse {
         private Integer productId;
         private String productName;
         private Integer quantity;
+        private Integer sugarLevel;
+        private Integer iceLevel;
         private BigDecimal unitPrice;
         private BigDecimal lineTotal;
         private List<ToppingItem> toppings = new ArrayList<>();
@@ -67,6 +81,12 @@ public class InvoiceResponse {
 
         public Integer getQuantity() { return quantity; }
         public void setQuantity(Integer quantity) { this.quantity = quantity; }
+
+        public Integer getSugarLevel() { return sugarLevel; }
+        public void setSugarLevel(Integer sugarLevel) { this.sugarLevel = sugarLevel; }
+
+        public Integer getIceLevel() { return iceLevel; }
+        public void setIceLevel(Integer iceLevel) { this.iceLevel = iceLevel; }
 
         public BigDecimal getUnitPrice() { return unitPrice; }
         public void setUnitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; }

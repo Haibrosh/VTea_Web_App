@@ -1,6 +1,7 @@
 package com.kiemchung.vtea.application.service.impl;
 
 import com.kiemchung.vtea.application.service.InvoiceService;
+import com.kiemchung.vtea.application.service.VoucherService;
 import com.kiemchung.vtea.domain.dto.request.CreateInvoiceRequest;
 import com.kiemchung.vtea.domain.dto.response.InvoiceResponse;
 import com.kiemchung.vtea.domain.entity.*;
@@ -29,28 +30,33 @@ import java.util.stream.Collectors;
 public class InvoiceServiceImpl implements InvoiceService {
 
     private static final BigDecimal VAT_RATE = new BigDecimal("0.10");
+    private static final int DEFAULT_LEVEL = 100;
 
     private final InvoiceRepository invoiceRepository;
     private final ProductRepository productRepository;
     private final ToppingRepository toppingRepository;
     private final UserRepository userRepository;
+    private final VoucherService voucherService;
 
     public InvoiceServiceImpl(InvoiceRepository invoiceRepository,
                               ProductRepository productRepository,
                               ToppingRepository toppingRepository,
-                              UserRepository userRepository) {
+                              UserRepository userRepository,
+                              VoucherService voucherService) {
         this.invoiceRepository = invoiceRepository;
         this.productRepository = productRepository;
         this.toppingRepository = toppingRepository;
         this.userRepository = userRepository;
+        this.voucherService = voucherService;
     }
 
     /**
      * Tạo hóa đơn thanh toán bảo mật:
      * 1. Xác thực nhân viên từ JWT và kiểm tra tính hợp lệ của payload.
      * 2. Truy vấn giá thực tế của từng món & topping từ DB, chéo check với giá FE gửi lên.
-     * 3. Tính lại tạm tính (subtotal), thuế VAT 10% và tổng tiền (totalAmount), đối chiếu với FE.
-     * 4. Lưu hóa đơn vào DB trong 1 transaction
+     * 3. Nếu có voucherCode: kiểm tra điều kiện áp mã và tính số tiền giảm giá (discountAmount).
+     * 4. Tính thuế VAT 10% trên số tiền sau giảm giá (subtotal - discountAmount) và tổng tiền (totalAmount), đối chiếu với FE.
+     * 5. Trừ lượt sử dụng voucher (used_count + 1) và lưu hóa đơn vào DB trong cùng 1 transaction.
      */
     @Override
     @Transactional
@@ -79,13 +85,29 @@ public class InvoiceServiceImpl implements InvoiceService {
             subtotal = subtotal.add(lineTotal);
         }
 
-        // Tính thuế VAT 10% và tổng tiền thanh toán cuối cùng
-        BigDecimal vat = calculateVat(subtotal);
-        BigDecimal totalAmount = subtotal.add(vat);
+        // Áp dụng voucher nếu client có truyền voucherCode
+        Voucher appliedVoucher = null;
+        BigDecimal discountAmount = BigDecimal.ZERO;
+        if (request.getVoucherCode() != null && !request.getVoucherCode().isBlank()) {
+            appliedVoucher = voucherService.validateAndGetVoucher(request.getVoucherCode(), subtotal);
+            discountAmount = voucherService.calculateDiscount(appliedVoucher, subtotal);
+        }
 
-        // Chéo check tổng tiền tạm tính, VAT và tổng thanh toán giữa FE và BE
-        verifyInvoiceTotals(request, subtotal, vat, totalAmount);
+        // Cách B: Trừ giảm giá trước rồi mới tính VAT 10% và tổng tiền thanh toán cuối cùng
+        BigDecimal taxableAmount = subtotal.subtract(discountAmount).max(BigDecimal.ZERO);
+        BigDecimal vat = calculateVat(taxableAmount);
+        BigDecimal totalAmount = taxableAmount.add(vat);
 
+        // Chéo check tạm tính, tiền giảm giá, VAT và tổng thanh toán giữa FE và BE
+        verifyInvoiceTotals(request, subtotal, discountAmount, vat, totalAmount);
+
+        // Tăng lượt sử dụng voucher (atomic) trong cùng transaction với thao tác lưu hóa đơn
+        if (appliedVoucher != null) {
+            voucherService.consumeVoucherUsage(appliedVoucher.getVoucherId());
+            invoice.setVoucher(appliedVoucher);
+        }
+
+        invoice.setDiscountAmount(discountAmount);
         invoice.setTotalAmount(totalAmount);
         Invoice savedInvoice = invoiceRepository.save(invoice);
 
@@ -179,10 +201,15 @@ public class InvoiceServiceImpl implements InvoiceService {
                 "Đơn giá món '" + product.getName() + "' không khớp với giá hệ thống!"
         );
 
+        int sugarLevel = resolveLevel(item.getSugarLevel(), "Mức đường");
+        int iceLevel = resolveLevel(item.getIceLevel(), "Mức đá");
+
         InvoiceDetail detail = new InvoiceDetail();
         detail.setProduct(product);
         detail.setQuantity(item.getQuantity());
         detail.setUnitPrice(product.getPrice());
+        detail.setSugarLevel(sugarLevel);
+        detail.setIceLevel(iceLevel);
 
         List<CreateInvoiceRequest.ToppingItem> toppings = item.getToppings();
         if (toppings != null) {
@@ -243,15 +270,21 @@ public class InvoiceServiceImpl implements InvoiceService {
         return subtotal.multiply(VAT_RATE).setScale(0, RoundingMode.HALF_UP);
     }
 
-    /** Đối chiếu các khoản tổng (subtotal, vat, totalAmount) từ FE gửi lên với kết quả BE tính lại. */
+    /** Đối chiếu các khoản tổng (subtotal, discountAmount, vat, totalAmount) từ FE gửi lên với kết quả BE tính lại. */
     private void verifyInvoiceTotals(CreateInvoiceRequest request,
                                      BigDecimal serverSubtotal,
+                                     BigDecimal serverDiscountAmount,
                                      BigDecimal serverVat,
                                      BigDecimal serverTotalAmount) {
         verifyPriceMatch(
                 request.getSubtotal(),
                 serverSubtotal,
                 "Tạm tính (subtotal) từ client không khớp với giá tính toán tại hệ thống!"
+        );
+        verifyPriceMatch(
+                request.getDiscountAmount(),
+                serverDiscountAmount,
+                "Số tiền giảm giá từ client không khớp với giá tính toán tại hệ thống!"
         );
         verifyPriceMatch(
                 request.getVat(),
@@ -297,6 +330,15 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
     }
 
+    /** Chuẩn hóa và kiểm tra mức đường/đá (mặc định 100, hợp lệ trong khoảng 0..100). */
+    private int resolveLevel(Integer level, String label) {
+        int resolved = (level == null) ? DEFAULT_LEVEL : level;
+        if (resolved < 0 || resolved > 100) {
+            throw new IllegalArgumentException(label + " phải nằm trong khoảng từ 0 đến 100!");
+        }
+        return resolved;
+    }
+
     /** Chuyển đổi Entity hóa đơn cùng chi tiết giá đã tính sang DTO phản hồi cho client. */
     private InvoiceResponse mapToResponse(Invoice invoice) {
         InvoiceResponse response = new InvoiceResponse();
@@ -304,6 +346,10 @@ public class InvoiceServiceImpl implements InvoiceService {
         response.setUserId(invoice.getUser().getUserId());
         response.setStaffName(invoice.getUser().getFullName());
         response.setPaymentMethod(invoice.getPaymentMethod());
+        if (invoice.getVoucher() != null) {
+            response.setVoucherId(invoice.getVoucher().getVoucherId());
+            response.setVoucherCode(invoice.getVoucher().getCode());
+        }
         response.setTotalAmount(invoice.getTotalAmount());
         response.setCreatedAt(invoice.getCreatedAt());
 
@@ -316,6 +362,8 @@ public class InvoiceServiceImpl implements InvoiceService {
             item.setProductId(detail.getProduct().getProductId());
             item.setProductName(detail.getProduct().getName());
             item.setQuantity(detail.getQuantity());
+            item.setSugarLevel(detail.getSugarLevel());
+            item.setIceLevel(detail.getIceLevel());
             item.setUnitPrice(detail.getUnitPrice());
             item.setLineTotal(lineTotal);
 
@@ -330,8 +378,11 @@ public class InvoiceServiceImpl implements InvoiceService {
             response.getItems().add(item);
         }
 
+        BigDecimal discountAmount = invoice.getDiscountAmount() != null ? invoice.getDiscountAmount() : BigDecimal.ZERO;
+        BigDecimal taxableAmount = subtotal.subtract(discountAmount).max(BigDecimal.ZERO);
         response.setSubtotal(subtotal);
-        response.setVat(calculateVat(subtotal));
+        response.setDiscountAmount(discountAmount);
+        response.setVat(calculateVat(taxableAmount));
         return response;
     }
 }
