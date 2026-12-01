@@ -10,6 +10,8 @@ export interface InvoiceItem {
   name: string;
   quantity: number;
   price: number;
+  sugarLevel?: number;
+  iceLevel?: number;
   toppings: InvoiceItemTopping[];
 }
 

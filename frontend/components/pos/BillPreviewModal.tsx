@@ -1,7 +1,7 @@
 "use client";
 
 import { X, Printer } from 'lucide-react';
-import { CartItem } from '@/types/pos';
+import { CartItem, formatSugarIce } from '@/types/pos';
 
 export interface BillDetailData {
   invoiceCode?: string;
@@ -85,6 +85,10 @@ export default function BillPreviewModal({
     const itemsHtml = items.map((item) => {
       const unitPrice = getItemUnitPrice(item);
       const lineTotal = unitPrice * item.quantity;
+      const optionHtml =
+        item.sugarLevel !== undefined || item.iceLevel !== undefined
+          ? `<tr class="option-row"><td colspan="4">${formatSugarIce(item.sugarLevel, item.iceLevel)}</td></tr>`
+          : '';
       const toppingsHtml = item.toppings.map((t) => `
         <tr class="topping-row">
           <td colspan="4">+ ${t.name} (x${t.quantity}) - ${formatMoney(t.price * t.quantity * item.quantity)}đ</td>
@@ -98,6 +102,7 @@ export default function BillPreviewModal({
           <td class="text-right">${formatMoney(item.product.price)}</td>
           <td class="text-right">${formatMoney(lineTotal)}</td>
         </tr>
+        ${optionHtml}
         ${toppingsHtml}
       `;
     }).join('');
@@ -185,6 +190,11 @@ export default function BillPreviewModal({
             .item-name {
               font-weight: 600;
               word-break: break-word;
+            }
+            .option-row td {
+              padding: 1px 0 1px 6px;
+              font-size: 9.5px;
+              color: #444;
             }
             .topping-row td {
               padding: 1px 0 2px 6px;
@@ -364,6 +374,11 @@ HÓA ĐƠN THANH TOÁN
                       <span className="text-right">{formatMoney(item.product.price)}</span>
                       <span className="text-right">{formatMoney(lineTotal)}</span>
                     </div>
+                    {(item.sugarLevel !== undefined || item.iceLevel !== undefined) && (
+                      <div className="pl-3 text-[11px] text-slate-500">
+                        {formatSugarIce(item.sugarLevel, item.iceLevel)}
+                      </div>
+                    )}
                     {item.toppings.map((topping) => (
                       <div
                         key={topping.id}

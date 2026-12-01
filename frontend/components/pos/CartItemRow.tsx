@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
-import { CartItem, Topping } from '@/types/pos';
+import { CartItem, Topping, formatSugarIce } from '@/types/pos';
 
 interface CartItemRowProps {
   item: CartItem;
@@ -36,13 +36,18 @@ export default function CartItemRow({
 
   return (
     <div className="flex flex-col py-3.5 border-b border-border/60 last:border-b-0">
-      {/* Tên món và giá gốc */}
+      {/* Tên món, mức đường/đá và giá gốc */}
       <div className="flex items-start justify-between">
         <div className="flex flex-col">
           <span className="text-sm font-semibold text-foreground">
             {item.product.name}
           </span>
-          <span className="text-xs font-semibold text-[#C98A2B] mt-0.5">
+          <div className="mt-1">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-cream-100 border border-border/70 text-[11px] font-medium text-foreground/80">
+              {formatSugarIce(item.sugarLevel, item.iceLevel)}
+            </span>
+          </div>
+          <span className="text-xs font-semibold text-[#C98A2B] mt-1">
             {formattedProductPrice}
           </span>
         </div>
@@ -115,7 +120,7 @@ export default function CartItemRow({
           onClick={() => onOpenToppingModal(item)}
           className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-[#F2A900] text-white hover:bg-[#d89600] shadow-2xs transition-colors cursor-pointer"
         >
-          + Thêm topping
+          + Topping / Đường đá
         </button>
       </div>
 

@@ -2,15 +2,33 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { Product, CartItem, Topping, SelectedTopping } from '@/types/pos';
+import {
+  Product,
+  CartItem,
+  Topping,
+  SelectedTopping,
+  DrinkLevel,
+  DEFAULT_SUGAR_LEVEL,
+  DEFAULT_ICE_LEVEL,
+} from '@/types/pos';
 
 interface CartContextType {
   cartItems: CartItem[];
   paymentMethod: string;
   setPaymentMethod: (method: string) => void;
   // Các action giỏ hàng
-  addToCart: (product: Product, toppings?: SelectedTopping[]) => void;
-  addToCartItemToppings: (cartItemId: string, newToppings: SelectedTopping[]) => void;
+  addToCart: (
+    product: Product,
+    toppings?: SelectedTopping[],
+    sugarLevel?: DrinkLevel,
+    iceLevel?: DrinkLevel
+  ) => void;
+  addToCartItemToppings: (
+    cartItemId: string,
+    newToppings: SelectedTopping[],
+    sugarLevel?: DrinkLevel,
+    iceLevel?: DrinkLevel
+  ) => void;
   updateQuantity: (cartItemId: string, delta: number) => void;
   removeItem: (cartItemId: string) => void;
   clearCart: () => void;
@@ -35,7 +53,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem('vtea_pos_cart');
       if (saved) {
-        setCartItems(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setCartItems(
+            parsed.map((item: CartItem) => ({
+              ...item,
+              sugarLevel: item.sugarLevel ?? DEFAULT_SUGAR_LEVEL,
+              iceLevel: item.iceLevel ?? DEFAULT_ICE_LEVEL,
+            }))
+          );
+        }
       }
     } catch {
       // ignore
@@ -51,8 +78,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [cartItems]);
 
-  // Thêm món vào giỏ
-  const addToCart = (product: Product, toppings: SelectedTopping[] = []) => {
+  // Thêm món vào giỏ (tách dòng nếu cùng món nhưng khác đường/đá hoặc topping)
+  const addToCart = (
+    product: Product,
+    toppings: SelectedTopping[] = [],
+    sugarLevel: DrinkLevel = DEFAULT_SUGAR_LEVEL,
+    iceLevel: DrinkLevel = DEFAULT_ICE_LEVEL
+  ) => {
     setCartItems((prevItems) => {
       // Tạo chữ ký topping để kiểm tra trùng
       const toppingKey = toppings
@@ -62,6 +94,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       const existingIndex = prevItems.findIndex((item) => {
         if (item.product.id !== product.id) return false;
+        if ((item.sugarLevel ?? DEFAULT_SUGAR_LEVEL) !== sugarLevel) return false;
+        if ((item.iceLevel ?? DEFAULT_ICE_LEVEL) !== iceLevel) return false;
         const itemToppingKey = item.toppings
           .map((t) => `${t.id}:${t.quantity}`)
           .sort()
@@ -83,20 +117,33 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         product,
         quantity: 1,
         toppings,
+        sugarLevel,
+        iceLevel,
       };
       return [...prevItems, newItem];
     });
   };
 
-  // Bổ sung thêm topping vào 1 item đã có sẵn trong giỏ từ modal
-  const addToCartItemToppings = (cartItemId: string, newToppings: SelectedTopping[]) => {
-    if (newToppings.length === 0) return;
+  // Bổ sung thêm topping và/hoặc cập nhật đường/đá cho 1 item đã có sẵn trong giỏ từ modal
+  const addToCartItemToppings = (
+    cartItemId: string,
+    newToppings: SelectedTopping[],
+    sugarLevel?: DrinkLevel,
+    iceLevel?: DrinkLevel
+  ) => {
+    if (
+      newToppings.length === 0 &&
+      sugarLevel === undefined &&
+      iceLevel === undefined
+    ) {
+      return;
+    }
 
     setCartItems((prev) =>
       prev.map((item) => {
         if (item.id !== cartItemId) return item;
 
-        let mergedToppings = [...item.toppings];
+        const mergedToppings = [...item.toppings];
 
         newToppings.forEach((addedTop) => {
           const idx = mergedToppings.findIndex((t) => t.id === addedTop.id);
@@ -110,7 +157,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           }
         });
 
-        return { ...item, toppings: mergedToppings };
+        return {
+          ...item,
+          toppings: mergedToppings,
+          sugarLevel: sugarLevel ?? item.sugarLevel ?? DEFAULT_SUGAR_LEVEL,
+          iceLevel: iceLevel ?? item.iceLevel ?? DEFAULT_ICE_LEVEL,
+        };
       })
     );
   };
