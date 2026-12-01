@@ -10,6 +10,7 @@ import com.kiemchung.vtea.domain.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -184,14 +185,87 @@ class InvoiceServiceImplTest {
         assertEquals(2, res.getItems().size());
         InvoiceResponse.Item first = res.getItems().get(0);
         assertEquals("Trà sữa", first.getProductName());
+        assertEquals(100, first.getSugarLevel());
+        assertEquals(100, first.getIceLevel());
         assertEquals(0, new BigDecimal("82000").compareTo(first.getLineTotal()));
         assertEquals(2, first.getToppings().size());
         assertEquals(1, first.getToppings().get(0).getQuantity());
         assertEquals("Trân châu", first.getToppings().get(0).getToppingName());
+        assertEquals(100, res.getItems().get(1).getSugarLevel());
+        assertEquals(100, res.getItems().get(1).getIceLevel());
         assertEquals(0, new BigDecimal("25000").compareTo(res.getItems().get(1).getLineTotal()));
         assertTrue(res.getItems().get(1).getToppings().isEmpty());
 
         verify(invoiceRepository).save(any(Invoice.class));
+    }
+
+    @Test
+    void createInvoice_WithCustomSugarAndIceLevels_SavesAndReturnsLevels() {
+        CreateInvoiceRequest.Item item1 = item(10, 1);
+        item1.setSugarLevel(50);
+        item1.setIceLevel(30);
+
+        CreateInvoiceRequest.Item item2 = item(11, 2);
+        item2.setSugarLevel(0);
+        item2.setIceLevel(100);
+
+        CreateInvoiceRequest req = request(item1, item2);
+
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+        when(productRepository.findById(11)).thenReturn(Optional.of(lemonTea));
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> {
+            Invoice saved = inv.getArgument(0);
+            saved.setInvoiceId(102);
+            return saved;
+        });
+
+        InvoiceResponse res = invoiceService.createInvoice("staff1", req);
+
+        ArgumentCaptor<Invoice> invoiceCaptor = ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(invoiceCaptor.capture());
+        Invoice captured = invoiceCaptor.getValue();
+
+        assertEquals(2, captured.getDetails().size());
+        assertEquals(50, captured.getDetails().get(0).getSugarLevel());
+        assertEquals(30, captured.getDetails().get(0).getIceLevel());
+        assertEquals(0, captured.getDetails().get(1).getSugarLevel());
+        assertEquals(100, captured.getDetails().get(1).getIceLevel());
+
+        assertEquals(102, res.getInvoiceId());
+        assertEquals(2, res.getItems().size());
+        assertEquals(50, res.getItems().get(0).getSugarLevel());
+        assertEquals(30, res.getItems().get(0).getIceLevel());
+        assertEquals(0, res.getItems().get(1).getSugarLevel());
+        assertEquals(100, res.getItems().get(1).getIceLevel());
+    }
+
+    @Test
+    void createInvoice_InvalidSugarLevel_Throws() {
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+
+        CreateInvoiceRequest.Item negativeSugar = item(10, 1);
+        negativeSugar.setSugarLevel(-10);
+        assertBadRequest(request(negativeSugar), "Mức đường");
+
+        CreateInvoiceRequest.Item overSugar = item(10, 1);
+        overSugar.setSugarLevel(120);
+        assertBadRequest(request(overSugar), "Mức đường");
+    }
+
+    @Test
+    void createInvoice_InvalidIceLevel_Throws() {
+        when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
+        when(productRepository.findById(10)).thenReturn(Optional.of(milkTea));
+
+        CreateInvoiceRequest.Item negativeIce = item(10, 1);
+        negativeIce.setIceLevel(-1);
+        assertBadRequest(request(negativeIce), "Mức đá");
+
+        CreateInvoiceRequest.Item overIce = item(10, 1);
+        overIce.setIceLevel(105);
+        assertBadRequest(request(overIce), "Mức đá");
     }
 
     @Test
@@ -547,6 +621,27 @@ class InvoiceServiceImplTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> invoiceService.getInvoiceById(999, "admin"));
         assertTrue(ex.getMessage().contains("Không tìm thấy hóa đơn với ID: 999"));
+    }
+
+    @Test
+    void getInvoiceById_ReturnsSugarAndIceLevelsInItems() {
+        InvoiceDetail detail = new InvoiceDetail();
+        detail.setDetailId(10);
+        detail.setProduct(milkTea);
+        detail.setQuantity(1);
+        detail.setUnitPrice(new BigDecimal("30000"));
+        detail.setSugarLevel(70);
+        detail.setIceLevel(50);
+        sampleInvoice.addDetail(detail);
+
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(invoiceRepository.findById(100)).thenReturn(Optional.of(sampleInvoice));
+
+        InvoiceResponse res = invoiceService.getInvoiceById(100, "admin");
+
+        assertEquals(1, res.getItems().size());
+        assertEquals(70, res.getItems().get(0).getSugarLevel());
+        assertEquals(50, res.getItems().get(0).getIceLevel());
     }
 }
 

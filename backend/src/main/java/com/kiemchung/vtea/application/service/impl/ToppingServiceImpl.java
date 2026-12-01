@@ -18,6 +18,8 @@ import java.util.stream.Collectors;
 @Service
 public class ToppingServiceImpl implements ToppingService {
 
+    private static final int MAX_IMAGE_URL_LENGTH = 500;
+
     private final ToppingRepository toppingRepository;
 
     public ToppingServiceImpl(ToppingRepository toppingRepository) {
@@ -56,6 +58,7 @@ public class ToppingServiceImpl implements ToppingService {
         if (request.getPrice() == null || request.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
             throw new RuntimeException("Giá bán topping phải lớn hơn 0!");
         }
+        validateImageUrl(request.getImageUrl());
 
         String trimmedName = request.getName().trim();
         if (toppingRepository.existsByName(trimmedName)) {
@@ -95,7 +98,10 @@ public class ToppingServiceImpl implements ToppingService {
             topping.setPrice(request.getPrice());
         }
 
-        if (request.getImageUrl() != null) topping.setImageUrl(request.getImageUrl());
+        if (request.getImageUrl() != null) {
+            validateImageUrl(request.getImageUrl());
+            topping.setImageUrl(request.getImageUrl());
+        }
         if (request.getIsAvailable() != null) topping.setIsAvailable(request.getIsAvailable());
 
         Topping updatedTopping = toppingRepository.save(topping);
@@ -112,6 +118,12 @@ public class ToppingServiceImpl implements ToppingService {
 
         topping.setIsAvailable(false);
         toppingRepository.save(topping);
+    }
+
+    private void validateImageUrl(String imageUrl) {
+        if (imageUrl != null && imageUrl.length() > MAX_IMAGE_URL_LENGTH) {
+            throw new IllegalArgumentException("URL hình ảnh topping không được vượt quá 500 ký tự!");
+        }
     }
 
     /**

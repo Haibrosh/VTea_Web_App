@@ -241,4 +241,61 @@ class ToppingServiceImplTest {
         assertThrows(RuntimeException.class, () -> toppingService.deleteTopping(99));
         verify(toppingRepository, never()).save(any(Topping.class));
     }
+
+    @Test
+    void createTopping_LongCloudinaryUrlWithinLimit_Success() {
+        String longUrl = "https://res.cloudinary.com/demo-vtea-cloud/image/upload/v1733012345/vtea/toppings/"
+                + "a".repeat(235) + ".png";
+        assertTrue(longUrl.length() > 255 && longUrl.length() <= 500);
+        createRequest.setImageUrl(longUrl);
+
+        when(toppingRepository.existsByName("Trân châu đen")).thenReturn(false);
+        when(toppingRepository.save(any(Topping.class))).thenAnswer(i -> i.getArgument(0));
+
+        ToppingResponse res = toppingService.createTopping(createRequest);
+
+        assertEquals(longUrl, res.getImageUrl());
+        verify(toppingRepository, times(1)).save(any(Topping.class));
+    }
+
+    @Test
+    void updateTopping_LongCloudinaryUrlWithinLimit_Success() {
+        String longUrl = "https://res.cloudinary.com/demo-vtea-cloud/image/upload/v1733012345/vtea/toppings/"
+                + "b".repeat(235) + ".png";
+        assertTrue(longUrl.length() > 255 && longUrl.length() <= 500);
+
+        UpdateToppingRequest updateRequest = new UpdateToppingRequest();
+        updateRequest.setImageUrl(longUrl);
+
+        when(toppingRepository.findById(1)).thenReturn(Optional.of(sampleTopping));
+        when(toppingRepository.save(any(Topping.class))).thenAnswer(i -> i.getArgument(0));
+
+        ToppingResponse res = toppingService.updateTopping(1, updateRequest);
+
+        assertEquals(longUrl, res.getImageUrl());
+        verify(toppingRepository, times(1)).save(sampleTopping);
+    }
+
+    @Test
+    void createTopping_ImageUrlExceeds500Chars_ThrowsIllegalArgumentException() {
+        createRequest.setImageUrl("https://res.cloudinary.com/" + "a".repeat(480));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> toppingService.createTopping(createRequest));
+        assertTrue(ex.getMessage().contains("500"));
+        verify(toppingRepository, never()).save(any(Topping.class));
+    }
+
+    @Test
+    void updateTopping_ImageUrlExceeds500Chars_ThrowsIllegalArgumentException() {
+        UpdateToppingRequest updateRequest = new UpdateToppingRequest();
+        updateRequest.setImageUrl("https://res.cloudinary.com/" + "a".repeat(480));
+
+        when(toppingRepository.findById(1)).thenReturn(Optional.of(sampleTopping));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> toppingService.updateTopping(1, updateRequest));
+        assertTrue(ex.getMessage().contains("500"));
+        verify(toppingRepository, never()).save(any(Topping.class));
+    }
 }
