@@ -38,6 +38,8 @@ public class CreateInvoiceRequest {
     public static class Item {
         private Integer productId;
         private Integer quantity;
+        private Integer sugarLevel;
+        private Integer iceLevel;
         private BigDecimal unitPrice;
         private BigDecimal lineTotal;
         private List<ToppingItem> toppings = new ArrayList<>();
@@ -47,6 +49,12 @@ public class CreateInvoiceRequest {
 
         public Integer getQuantity() { return quantity; }
         public void setQuantity(Integer quantity) { this.quantity = quantity; }
+
+        public Integer getSugarLevel() { return sugarLevel; }
+        public void setSugarLevel(Integer sugarLevel) { this.sugarLevel = sugarLevel; }
+
+        public Integer getIceLevel() { return iceLevel; }
+        public void setIceLevel(Integer iceLevel) { this.iceLevel = iceLevel; }
 
         public BigDecimal getUnitPrice() { return unitPrice; }
         public void setUnitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; }

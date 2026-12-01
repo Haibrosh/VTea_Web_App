@@ -32,6 +32,12 @@ public class InvoiceDetail {
     @Column(name = "unit_price", nullable = false)
     private BigDecimal unitPrice;
 
+    @Column(name = "sugar_level", nullable = false)
+    private Integer sugarLevel = 100;
+
+    @Column(name = "ice_level", nullable = false)
+    private Integer iceLevel = 100;
+
     @OneToMany(mappedBy = "invoiceDetail", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InvoiceDetailTopping> toppings = new ArrayList<>();
 
@@ -57,6 +63,12 @@ public class InvoiceDetail {
 
     public BigDecimal getUnitPrice() { return unitPrice; }
     public void setUnitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; }
+
+    public Integer getSugarLevel() { return sugarLevel; }
+    public void setSugarLevel(Integer sugarLevel) { this.sugarLevel = sugarLevel; }
+
+    public Integer getIceLevel() { return iceLevel; }
+    public void setIceLevel(Integer iceLevel) { this.iceLevel = iceLevel; }
 
     public List<InvoiceDetailTopping> getToppings() { return toppings; }
     public void setToppings(List<InvoiceDetailTopping> toppings) { this.toppings = toppings; }
