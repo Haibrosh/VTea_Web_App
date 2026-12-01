@@ -5,6 +5,13 @@ import { Search, ChevronRight, ChevronDown, Calendar, Loader2, AlertCircle, Refr
 import { invoiceService } from '@/services/invoiceService';
 import { InvoiceResponse } from '@/types/invoiceApi';
 import BillPreviewModal, { BillDetailData } from '@/components/pos/BillPreviewModal';
+import {
+  DEFAULT_ICE_LEVEL,
+  DEFAULT_SUGAR_LEVEL,
+  DrinkLevel,
+  formatSugarIce,
+} from '@/types/pos';
+import { getInvoiceDrinkOptions } from '@/lib/drinkOptionsStorage';
 
 interface GroupedMonth {
   monthYear: string; // e.g. "Tháng 04/2026"
@@ -84,6 +91,7 @@ export default function InvoicesPage() {
     const totalAmount = Number(invoice.totalAmount) || 0;
     const subtotal = Math.round(totalAmount / 1.1);
     const vat = totalAmount - subtotal;
+    const cachedOptions = getInvoiceDrinkOptions(invoice.invoiceId);
 
     const formattedBillData: BillDetailData = {
       invoiceCode: formattedCode,
@@ -97,6 +105,14 @@ export default function InvoicesPage() {
       items: (invoice.items || []).map((item, index) => ({
         id: `inv-item-${invoice.invoiceId}-${item.productId}-${index}`,
         quantity: item.quantity,
+        sugarLevel:
+          (item.sugarLevel as DrinkLevel | undefined) ??
+          cachedOptions?.[index]?.sugarLevel ??
+          DEFAULT_SUGAR_LEVEL,
+        iceLevel:
+          (item.iceLevel as DrinkLevel | undefined) ??
+          cachedOptions?.[index]?.iceLevel ??
+          DEFAULT_ICE_LEVEL,
         product: {
           id: item.productId,
           name: item.productName,
@@ -297,6 +313,7 @@ export default function InvoicesPage() {
                           <th className="py-3.5 px-6 font-semibold">Thời gian</th>
                           <th className="py-3.5 px-6 font-semibold">Nhân viên</th>
                           <th className="py-3.5 px-6 font-semibold">Khách hàng</th>
+                          <th className="py-3.5 px-6 font-semibold">Món & Đường/Đá</th>
                           <th className="py-3.5 px-6 font-semibold">Thanh toán</th>
                           <th className="py-3.5 px-6 font-semibold text-right">Tổng tiền</th>
                           <th className="py-3.5 px-6 font-semibold text-right">Hành động</th>
@@ -305,6 +322,8 @@ export default function InvoicesPage() {
                       <tbody className="divide-y divide-border/50 text-foreground">
                         {filteredInvoices.map((inv) => {
                           const formattedCode = `HD${String(inv.invoiceId).padStart(6, '0')}`;
+                          const cachedOptions = getInvoiceDrinkOptions(inv.invoiceId);
+                          const invoiceItems = inv.items || [];
                           return (
                             <tr
                               key={inv.invoiceId}
@@ -330,6 +349,41 @@ export default function InvoicesPage() {
                                 <span className="font-medium text-foreground">
                                   Khách lẻ
                                 </span>
+                              </td>
+
+                              {/* Món & Đường/Đá */}
+                              <td className="py-4 px-6">
+                                {invoiceItems.length === 0 ? (
+                                  <span className="text-muted">—</span>
+                                ) : (
+                                  <div className="space-y-1 max-w-[260px]">
+                                    {invoiceItems.slice(0, 2).map((item, idx) => {
+                                      const sugar =
+                                        item.sugarLevel ??
+                                        cachedOptions?.[idx]?.sugarLevel ??
+                                        DEFAULT_SUGAR_LEVEL;
+                                      const ice =
+                                        item.iceLevel ??
+                                        cachedOptions?.[idx]?.iceLevel ??
+                                        DEFAULT_ICE_LEVEL;
+                                      return (
+                                        <div key={`${inv.invoiceId}-summary-${idx}`} className="leading-snug">
+                                          <div className="font-medium text-foreground truncate">
+                                            {item.quantity}x {item.productName}
+                                          </div>
+                                          <div className="text-[11px] text-muted">
+                                            {formatSugarIce(sugar, ice)}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                    {invoiceItems.length > 2 && (
+                                      <div className="text-[11px] font-medium text-primary">
+                                        +{invoiceItems.length - 2} món khác
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </td>
 
                               {/* Phương thức thanh toán (Badge) */}

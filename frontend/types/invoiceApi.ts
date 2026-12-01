@@ -6,6 +6,8 @@ export interface CreateInvoiceItemToppingRequest {
 export interface CreateInvoiceItemRequest {
   productId: number;
   quantity: number;
+  sugarLevel?: number;
+  iceLevel?: number;
   toppings?: CreateInvoiceItemToppingRequest[];
 }
 
@@ -29,6 +31,8 @@ export interface InvoiceDetailResponse {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  sugarLevel?: number;
+  iceLevel?: number;
   toppings: InvoiceDetailToppingResponse[];
 }
 

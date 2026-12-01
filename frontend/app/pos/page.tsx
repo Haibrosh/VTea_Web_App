@@ -2,7 +2,16 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { CartItem, Product, SelectedTopping, Topping } from '@/types/pos';
+import {
+  CartItem,
+  DEFAULT_ICE_LEVEL,
+  DEFAULT_SUGAR_LEVEL,
+  DrinkLevel,
+  Product,
+  SelectedTopping,
+  Topping,
+} from '@/types/pos';
+import { saveInvoiceDrinkOptions } from '@/lib/drinkOptionsStorage';
 import { posService } from '@/services/posService';
 import { CreateInvoiceRequest, InvoiceResponse, PaymentMethodEnum } from '@/types/invoiceApi';
 import ProductList from '@/components/pos/ProductList';
@@ -121,6 +130,7 @@ export default function PosPage() {
 
     try {
       // Chuẩn bị payload gửi lên POST /api/invoices
+      // TODO(BE): gửi sugarLevel, iceLevel khi BE hỗ trợ
       const payload: CreateInvoiceRequest = {
         paymentMethod: mapPaymentMethodToBackend(paymentMethod),
         items: cartItems.map((item) => ({
@@ -135,6 +145,9 @@ export default function PosPage() {
 
       // Gửi POST tới backend
       const createdInvoice = await posService.createInvoice(payload);
+
+      // Lưu tạm mức Đường & Đá theo invoiceId ở localStorage cho Bill 80mm & trang Hóa đơn
+      saveInvoiceDrinkOptions(createdInvoice.invoiceId, cartItems);
 
       // Lưu kết quả hóa đơn trả về từ backend
       setInvoiceResult(createdInvoice);
@@ -156,6 +169,14 @@ export default function PosPage() {
         items: createdInvoice.items.map((item, idx) => ({
           id: `inv-item-${idx}`,
           quantity: item.quantity,
+          sugarLevel:
+            (item.sugarLevel as DrinkLevel | undefined) ??
+            cartItems[idx]?.sugarLevel ??
+            DEFAULT_SUGAR_LEVEL,
+          iceLevel:
+            (item.iceLevel as DrinkLevel | undefined) ??
+            cartItems[idx]?.iceLevel ??
+            DEFAULT_ICE_LEVEL,
           product: {
             id: item.productId,
             name: item.productName,
@@ -239,16 +260,27 @@ export default function PosPage() {
 
   const handleConfirmTopping = (
     product: Product,
-    selectedToppings: SelectedTopping[]
+    selectedToppings: SelectedTopping[],
+    sugarLevel: DrinkLevel,
+    iceLevel: DrinkLevel
   ) => {
     if (targetCartItemId) {
-      addToCartItemToppings(targetCartItemId, selectedToppings);
+      addToCartItemToppings(
+        targetCartItemId,
+        selectedToppings,
+        sugarLevel,
+        iceLevel
+      );
     } else {
-      addToCart(product, selectedToppings);
+      addToCart(product, selectedToppings, sugarLevel, iceLevel);
     }
     setTargetCartItemId(null);
     setSelectedProductForModal(null);
   };
+
+  const targetCartItem = targetCartItemId
+    ? cartItems.find((i) => i.id === targetCartItemId) ?? null
+    : null;
 
   return (
     <div className="flex h-full w-full gap-5 p-5 bg-background overflow-hidden">
@@ -280,6 +312,9 @@ export default function PosPage() {
         toppings={toppings}
         isLoading={isLoading}
         error={error}
+        initialSugarLevel={targetCartItem?.sugarLevel}
+        initialIceLevel={targetCartItem?.iceLevel}
+        isEditingCartItem={Boolean(targetCartItemId)}
         onClose={() => {
           setIsToppingModalOpen(false);
           setSelectedProductForModal(null);
