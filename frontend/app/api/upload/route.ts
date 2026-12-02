@@ -1,24 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import path from 'path';
-import fs from 'fs/promises';
-import { existsSync } from 'fs';
+import { NextRequest, NextResponse } from 'next/server';
 
-function getPublicDir(): string {
-  const cwd = process.cwd();
-  if (existsSync(path.join(cwd, 'public'))) {
-    return path.join(cwd, 'public');
-  }
-  if (existsSync(path.join(cwd, 'frontend', 'public'))) {
-    return path.join(cwd, 'frontend', 'public');
-  }
-  return path.join(cwd, 'public');
-}
+const ALLOWED_IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/jpg',
+  'image/gif',
+];
+const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
 /**
- * Hàm chuẩn hóa tên file: loại bỏ dấu tiếng Việt, ký tự đặc biệt và nối timestamp
+ * Chuẩn hóa tên public_id trên Cloudinary (không dấu, không ký tự đặc biệt + timestamp).
  */
-function sanitizeFileName(originalName: string): string {
-  const extension = path.extname(originalName) || '.png';
+function sanitizePublicId(originalName: string): string {
+  const extension = path.extname(originalName);
   const baseName = path.basename(originalName, extension);
 
   const normalized = baseName
@@ -30,11 +27,42 @@ function sanitizeFileName(originalName: string): string {
     .replace(/^-|-$/g, '');
 
   const safeBase = normalized || 'product';
-  return `${safeBase}-${Date.now()}${extension.toLowerCase()}`;
+  return `${safeBase}-${Date.now()}`;
+}
+
+function signCloudinaryParams(
+  params: Record<string, string>,
+  apiSecret: string
+): string {
+  const sortedQuery = Object.keys(params)
+    .sort()
+    .map((key) => `${key}=${params[key]}`)
+    .join('&');
+
+  return crypto
+    .createHash('sha1')
+    .update(`${sortedQuery}${apiSecret}`)
+    .digest('hex');
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+    const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET?.trim();
+
+    if (!cloudName || ((!apiKey || !apiSecret) && !uploadPreset)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            'Chưa cấu hình Cloudinary. Cần CLOUDINARY_CLOUD_NAME và (CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET) hoặc CLOUDINARY_UPLOAD_PRESET.',
+        },
+        { status: 500 }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
     const folder = (formData.get('folder') as string) || 'products';
@@ -46,49 +74,85 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Kiểm tra định dạng file
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'image/gif'];
-    if (!allowedTypes.includes(file.type)) {
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       return NextResponse.json(
-        { success: false, message: 'Định dạng ảnh không hợp lệ (hỗ trợ JPG, PNG, WEBP, GIF).' },
+        {
+          success: false,
+          message: 'Định dạng ảnh không hợp lệ (hỗ trợ JPG, PNG, WEBP, GIF).',
+        },
         { status: 400 }
       );
     }
 
-    // Giới hạn kích thước tối đa 5MB
-    const maxSizeBytes = 5 * 1024 * 1024;
-    if (file.size > maxSizeBytes) {
+    if (file.size > MAX_SIZE_BYTES) {
       return NextResponse.json(
-        { success: false, message: 'Kích thước ảnh vượt quá giới hạn cho phép (tối đa 5MB).' },
+        {
+          success: false,
+          message: 'Kích thước ảnh vượt quá giới hạn cho phép (tối đa 5MB).',
+        },
         { status: 400 }
       );
     }
 
     const safeFolder = folder === 'toppings' ? 'toppings' : 'products';
-    const publicDir = getPublicDir();
-    const targetDir = path.join(publicDir, 'images', safeFolder);
+    const cloudinaryFolder = `vtea/${safeFolder}`;
+    const publicId = sanitizePublicId(file.name);
 
-    if (!existsSync(targetDir)) {
-      await fs.mkdir(targetDir, { recursive: true });
+    const cloudinaryFormData = new FormData();
+    cloudinaryFormData.append('file', file);
+    cloudinaryFormData.append('folder', cloudinaryFolder);
+
+    if (apiKey && apiSecret) {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signature = signCloudinaryParams(
+        {
+          folder: cloudinaryFolder,
+          public_id: publicId,
+          timestamp,
+        },
+        apiSecret
+      );
+      cloudinaryFormData.append('public_id', publicId);
+      cloudinaryFormData.append('api_key', apiKey);
+      cloudinaryFormData.append('timestamp', timestamp);
+      cloudinaryFormData.append('signature', signature);
+    } else if (uploadPreset) {
+      cloudinaryFormData.append('upload_preset', uploadPreset);
     }
 
-    const uniqueFileName = sanitizeFileName(file.name);
-    const filePath = path.join(targetDir, uniqueFileName);
+    const uploadResponse = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      {
+        method: 'POST',
+        body: cloudinaryFormData,
+      }
+    );
 
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const uploadResult = (await uploadResponse.json()) as {
+      secure_url?: string;
+      public_id?: string;
+      error?: { message?: string };
+    };
 
-    await fs.writeFile(filePath, buffer);
-
-    const relativeUrl = `/images/${safeFolder}/${uniqueFileName}`;
+    if (!uploadResponse.ok || !uploadResult.secure_url) {
+      const reason =
+        uploadResult.error?.message || 'Cloudinary không trả về URL ảnh.';
+      return NextResponse.json(
+        { success: false, message: `Lỗi upload Cloudinary: ${reason}` },
+        { status: uploadResponse.status >= 400 ? uploadResponse.status : 500 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
-      url: relativeUrl,
-      fileName: uniqueFileName,
+      url: uploadResult.secure_url,
+      fileName: uploadResult.public_id || publicId,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Lỗi không xác định khi tải ảnh lên server.';
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Lỗi không xác định khi tải ảnh lên Cloudinary.';
     return NextResponse.json(
       { success: false, message: `Lỗi upload: ${message}` },
       { status: 500 }
