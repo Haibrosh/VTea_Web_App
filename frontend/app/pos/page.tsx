@@ -62,6 +62,7 @@ export default function PosPage() {
   const [billPreviewData, setBillPreviewData] = useState<BillDetailData | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const isSubmittingRef = useRef(false);
 
   const {
     addToCart,
@@ -125,11 +126,13 @@ export default function PosPage() {
    * 3. Lấy thẳng InvoiceResponse trả về truyền vào PaymentSuccessModal & BillPreviewModal
    */
   const handleCheckout = useCallback(async () => {
+    if (isSubmittingRef.current) return;
     if (cartItems.length === 0) {
       toast.error('Đơn hàng hiện chưa có món nào!');
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -220,6 +223,7 @@ export default function PosPage() {
         err instanceof Error ? err.message : 'Tạo hóa đơn thất bại, vui lòng thử lại!';
       toast.error(message);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [
@@ -327,6 +331,7 @@ export default function PosPage() {
         <Cart
           onOpenToppingModalForCartItem={handleOpenToppingModalForCartItem}
           onCheckout={handleCheckout}
+          isCheckingOut={isSubmitting}
         />
       </div>
 

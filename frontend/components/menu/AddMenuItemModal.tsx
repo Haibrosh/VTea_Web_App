@@ -48,6 +48,7 @@ export default function AddMenuItemModal({
   const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isSubmittingRef = useRef(false);
 
   if (!isOpen) return null;
 
@@ -113,6 +114,8 @@ export default function AddMenuItemModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isSubmitting) return;
+
     const cleanName = name.trim();
     const cleanPrice = parseInt(price.replace(/[^0-9]/g, "") || "0", 10);
 
@@ -126,6 +129,7 @@ export default function AddMenuItemModal({
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       let finalImageUrl = imageUrl;
@@ -149,9 +153,14 @@ export default function AddMenuItemModal({
       });
 
       onClose();
-    } catch {
-      // Lỗi được thông báo ở service
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Không thể lưu món/hình ảnh. Vui lòng thử lại.";
+      toast.error(message, { id: "upload-toast" });
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
