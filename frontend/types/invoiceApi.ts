@@ -1,6 +1,7 @@
 export interface CreateInvoiceItemToppingRequest {
   toppingId: number;
   quantity: number;
+  unitPrice?: number;
 }
 
 export interface CreateInvoiceItemRequest {
@@ -8,6 +9,8 @@ export interface CreateInvoiceItemRequest {
   quantity: number;
   sugarLevel?: number;
   iceLevel?: number;
+  unitPrice?: number;
+  lineTotal?: number;
   toppings?: CreateInvoiceItemToppingRequest[];
 }
 
@@ -16,6 +19,11 @@ export type PaymentMethodEnum = 'CASH' | 'TRANSFER';
 export interface CreateInvoiceRequest {
   paymentMethod: PaymentMethodEnum;
   items: CreateInvoiceItemRequest[];
+  voucherCode?: string | null;
+  subtotal?: number;
+  discountAmount?: number;
+  vat?: number;
+  totalAmount?: number;
 }
 
 export interface InvoiceDetailToppingResponse {
@@ -41,8 +49,8 @@ export interface InvoiceResponse {
   userId: number;
   staffName: string;
   paymentMethod: PaymentMethodEnum;
-  voucherId?: number;
-  voucherCode?: string;
+  voucherId?: number | null;
+  voucherCode?: string | null;
   subtotal?: number;
   discountAmount?: number;
   vat?: number;
@@ -50,4 +58,3 @@ export interface InvoiceResponse {
   createdAt: string;
   items: InvoiceDetailResponse[];
 }
-

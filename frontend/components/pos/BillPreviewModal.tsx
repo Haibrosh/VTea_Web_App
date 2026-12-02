@@ -11,6 +11,8 @@ export interface BillDetailData {
   createdAt: Date | string | null;
   items: CartItem[];
   subtotal: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
   vat: number;
   total: number;
 }
@@ -19,6 +21,8 @@ interface BillPreviewModalProps {
   isOpen: boolean;
   items?: CartItem[];
   subtotal?: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
   vat?: number;
   total?: number;
   paymentMethod?: string;
@@ -45,6 +49,8 @@ export default function BillPreviewModal({
   isOpen,
   items: propsItems,
   subtotal: propsSubtotal,
+  voucherCode: propsVoucherCode,
+  discountAmount: propsDiscountAmount,
   vat: propsVat,
   total: propsTotal,
   paymentMethod: propsPaymentMethod,
@@ -58,6 +64,14 @@ export default function BillPreviewModal({
 
   const items = billData ? billData.items : (propsItems ?? []);
   const subtotal = billData ? billData.subtotal : (propsSubtotal ?? 0);
+  const rawDiscount = Number(
+    billData ? billData.discountAmount : propsDiscountAmount
+  );
+  const discountAmount =
+    Number.isFinite(rawDiscount) && rawDiscount > 0 ? rawDiscount : 0;
+  const voucherCode = billData
+    ? (billData.voucherCode ?? null)
+    : (propsVoucherCode ?? null);
   const vat = billData ? billData.vat : (propsVat ?? 0);
   const total = billData ? billData.total : (propsTotal ?? 0);
   const paymentMethod = billData ? billData.paymentMethod : (propsPaymentMethod ?? 'Tiền mặt');
@@ -260,11 +274,19 @@ export default function BillPreviewModal({
             <table class="summary-table">
               <tr>
                 <td>Tạm tính:</td>
-                <td class="text-right">${formatMoney(subtotal)} đ</td>
+                <td class="text-right" style="white-space: nowrap;">${formatMoney(subtotal)} đ</td>
               </tr>
+              ${
+                discountAmount > 0
+                  ? `<tr>
+                <td>Giảm giá${voucherCode ? ` (${voucherCode})` : ''}:</td>
+                <td class="text-right" style="white-space: nowrap;">-${formatMoney(discountAmount)} đ</td>
+              </tr>`
+                  : ''
+              }
               <tr>
                 <td>VAT (10%):</td>
-                <td class="text-right">${formatMoney(vat)} đ</td>
+                <td class="text-right" style="white-space: nowrap;">${formatMoney(vat)} đ</td>
               </tr>
             </table>
             <div class="solid-line"></div>
@@ -398,14 +420,24 @@ HÓA ĐƠN THANH TOÁN
             </div>
 
             <div className="my-3 border-t border-dashed border-slate-400" />
-            <div className="ml-auto max-w-[220px] space-y-1 text-slate-700">
-              <div className="flex justify-between">
+            <div className="ml-auto max-w-[260px] space-y-1 text-slate-700">
+              <div className="flex justify-between gap-3">
                 <span>Tạm tính:</span>
-                <span>{formatMoney(subtotal)} đ</span>
+                <span className="whitespace-nowrap">{formatMoney(subtotal)} đ</span>
               </div>
-              <div className="flex justify-between">
+              {discountAmount > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-700">
+                  <span className="truncate">
+                    Giảm giá{voucherCode ? ` (${voucherCode})` : ''}:
+                  </span>
+                  <span className="whitespace-nowrap font-semibold">
+                    -{formatMoney(discountAmount)} đ
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3">
                 <span>VAT 10%:</span>
-                <span>{formatMoney(vat)} đ</span>
+                <span className="whitespace-nowrap">{formatMoney(vat)} đ</span>
               </div>
             </div>
             <div className="my-2 border-t border-slate-900" />
