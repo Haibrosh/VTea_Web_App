@@ -15,7 +15,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -570,16 +569,16 @@ class InvoiceServiceImplTest {
     }
 
     @Test
-    void getInvoices_Staff_ReturnsOwnInvoicesOnly() {
+    void getInvoices_Staff_ReturnsAllInvoices() {
         when(userRepository.findByUsername("staff1")).thenReturn(Optional.of(staff));
-        when(invoiceRepository.findByUser_UserIdOrderByCreatedAtDesc(1)).thenReturn(List.of(sampleInvoice));
+        when(invoiceRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(sampleInvoice));
 
         List<InvoiceResponse> result = invoiceService.getInvoices("staff1");
 
         assertEquals(1, result.size());
         assertEquals(100, result.get(0).getInvoiceId());
-        verify(invoiceRepository, times(1)).findByUser_UserIdOrderByCreatedAtDesc(1);
-        verify(invoiceRepository, never()).findAllByOrderByCreatedAtDesc();
+        verify(invoiceRepository, times(1)).findAllByOrderByCreatedAtDesc();
+        verify(invoiceRepository, never()).findByUser_UserIdOrderByCreatedAtDesc(any());
     }
 
     @Test
@@ -606,13 +605,15 @@ class InvoiceServiceImplTest {
     }
 
     @Test
-    void getInvoiceById_Staff_CannotViewOtherStaffInvoice_ThrowsAccessDenied() {
+    void getInvoiceById_Staff_CanViewOtherStaffInvoice() {
         when(userRepository.findByUsername("staff2")).thenReturn(Optional.of(otherStaff));
         when(invoiceRepository.findById(100)).thenReturn(Optional.of(sampleInvoice));
 
-        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
-                () -> invoiceService.getInvoiceById(100, "staff2"));
-        assertTrue(ex.getMessage().contains("không có quyền"));
+        InvoiceResponse res = invoiceService.getInvoiceById(100, "staff2");
+
+        assertNotNull(res);
+        assertEquals(100, res.getInvoiceId());
+        assertEquals("Nguyen Van A", res.getStaffName());
     }
 
     @Test

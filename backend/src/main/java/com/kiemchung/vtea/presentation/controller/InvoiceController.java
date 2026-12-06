@@ -40,9 +40,7 @@ public class InvoiceController {
     }
 
     /**
-     * API lấy danh sách lịch sử hóa đơn:
-     * - ADMIN: Xem tất cả hóa đơn.
-     * - STAFF: Chỉ xem các hóa đơn do chính mình tạo.
+     * API lấy danh sách toàn bộ lịch sử hóa đơn (dành cho mọi role đã đăng nhập).
      * GET /api/invoices
      */
     @GetMapping
@@ -55,9 +53,7 @@ public class InvoiceController {
     }
 
     /**
-     * API xem chi tiết 1 hóa đơn theo ID:
-     * - ADMIN: Xem được mọi hóa đơn.
-     * - STAFF: Chỉ xem được hóa đơn do chính mình tạo (nếu xem của người khác trả về 403 Forbidden).
+     * API xem chi tiết 1 hóa đơn theo ID (dành cho mọi role đã đăng nhập).
      * GET /api/invoices/{id}
      */
     @GetMapping("/{id}")

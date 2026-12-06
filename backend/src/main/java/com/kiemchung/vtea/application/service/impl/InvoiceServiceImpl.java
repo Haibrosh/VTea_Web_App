@@ -9,7 +9,6 @@ import com.kiemchung.vtea.domain.repository.InvoiceRepository;
 import com.kiemchung.vtea.domain.repository.ProductRepository;
 import com.kiemchung.vtea.domain.repository.ToppingRepository;
 import com.kiemchung.vtea.domain.repository.UserRepository;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -115,18 +114,14 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * Lấy danh sách lịch sử hóa đơn theo phân quyền:
-     * - ADMIN: Xem toàn bộ hóa đơn trong hệ thống.
-     * - STAFF: Chỉ xem các hóa đơn do chính mình tạo.
+     * Lấy toàn bộ danh sách lịch sử hóa đơn (mọi role đã đăng nhập đều có thể xem).
      */
     @Override
     @Transactional(readOnly = true)
     public List<InvoiceResponse> getInvoices(String username) {
-        User currentUser = resolveAuthenticatedStaff(username);
+        resolveAuthenticatedStaff(username);
 
-        List<Invoice> invoices = (currentUser.getRole() == Role.ADMIN)
-                ? invoiceRepository.findAllByOrderByCreatedAtDesc()
-                : invoiceRepository.findByUser_UserIdOrderByCreatedAtDesc(currentUser.getUserId());
+        List<Invoice> invoices = invoiceRepository.findAllByOrderByCreatedAtDesc();
 
         return invoices.stream()
                 .map(this::mapToResponse)
@@ -134,22 +129,15 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * Xem chi tiết 1 hóa đơn theo ID:
-     * - ADMIN: Xem được mọi hóa đơn.
-     * - STAFF: Chỉ xem được hóa đơn do chính mình tạo (nếu xem của người khác sẽ ném AccessDeniedException).
+     * Xem chi tiết 1 hóa đơn theo ID (mọi role đã đăng nhập đều có thể xem).
      */
     @Override
     @Transactional(readOnly = true)
     public InvoiceResponse getInvoiceById(Integer invoiceId, String username) {
-        User currentUser = resolveAuthenticatedStaff(username);
+        resolveAuthenticatedStaff(username);
 
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hóa đơn với ID: " + invoiceId));
-
-        if (currentUser.getRole() != Role.ADMIN
-                && !currentUser.getUserId().equals(invoice.getUser().getUserId())) {
-            throw new AccessDeniedException("Bạn không có quyền xem hóa đơn của nhân viên khác!");
-        }
 
         return mapToResponse(invoice);
     }
