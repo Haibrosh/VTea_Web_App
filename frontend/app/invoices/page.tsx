@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Search, ChevronRight, ChevronDown, Calendar, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { invoiceService } from '@/services/invoiceService';
 import { InvoiceResponse } from '@/types/invoiceApi';
+import { matchesSearchTerm } from '@/lib/utils';
 import BillPreviewModal, { BillDetailData } from '@/components/pos/BillPreviewModal';
 import {
   DEFAULT_ICE_LEVEL,
@@ -248,23 +249,21 @@ export default function InvoicesPage() {
           {groupedMonthlyData.map((group) => {
             const isExpanded = !!expandedMonths[group.monthYear];
 
-            // Lọc các hóa đơn trong tháng theo từ khóa
+            // Lọc các hóa đơn trong tháng theo từ khóa (hỗ trợ tìm kiếm tiếng Việt không dấu)
             const filteredInvoices = group.invoices.filter((inv) => {
               if (!query) return true;
               const codeStr = `hd${String(inv.invoiceId).padStart(6, '0')}`;
-              const staffStr = (inv.staffName || '').toLowerCase();
-              const paymentStr = inv.paymentMethod.toLowerCase();
               const idStr = String(inv.invoiceId);
-              const voucherStr = (inv.voucherCode || '').toLowerCase();
+              const paymentLabel =
+                inv.paymentMethod === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản';
 
               return (
                 codeStr.includes(query) ||
                 idStr.includes(query) ||
-                staffStr.includes(query) ||
-                voucherStr.includes(query) ||
-                paymentStr.includes(query) ||
-                (inv.paymentMethod === 'CASH' && 'tiền mặt'.includes(query)) ||
-                (inv.paymentMethod === 'TRANSFER' && 'chuyển khoản'.includes(query))
+                matchesSearchTerm(inv.staffName || '', searchQuery) ||
+                matchesSearchTerm(inv.voucherCode || '', searchQuery) ||
+                matchesSearchTerm(inv.paymentMethod, searchQuery) ||
+                matchesSearchTerm(paymentLabel, searchQuery)
               );
             });
 

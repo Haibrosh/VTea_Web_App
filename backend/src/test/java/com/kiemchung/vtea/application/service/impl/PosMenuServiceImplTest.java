@@ -104,7 +104,7 @@ class PosMenuServiceImplTest {
     @Test
     void getPosMenu_Success_WithKeywordAndCategory() {
         when(categoryRepository.findByIsAvailableTrue()).thenReturn(List.of(sampleCategory));
-        when(productRepository.searchAvailableProductsForPos("bạc", 1, "Cà phê"))
+        when(productRepository.searchAvailableProductsForPos(null, 1, "Cà phê"))
                 .thenReturn(List.of(sampleProductWithCat));
         when(toppingRepository.findByIsAvailableTrue()).thenReturn(List.of(sampleTopping));
 
@@ -113,7 +113,26 @@ class PosMenuServiceImplTest {
         assertNotNull(response);
         assertEquals(1, response.getProducts().size());
         assertEquals("Bạc xỉu", response.getProducts().get(0).getName());
-        verify(productRepository, times(1)).searchAvailableProductsForPos("bạc", 1, "Cà phê");
+        verify(productRepository, times(1)).searchAvailableProductsForPos(null, 1, "Cà phê");
+    }
+
+    @Test
+    void getPosMenu_AccentInsensitiveKeyword_MatchesVietnameseProducts() {
+        when(categoryRepository.findByIsAvailableTrue()).thenReturn(List.of(sampleCategory));
+        when(productRepository.searchAvailableProductsForPos(null, null, null))
+                .thenReturn(List.of(sampleProductWithCat, sampleProductWithoutCat));
+        when(toppingRepository.findByIsAvailableTrue()).thenReturn(List.of(sampleTopping));
+
+        PosMenuResponse res1 = posMenuService.getPosMenu("bac xiu", null, null);
+        assertEquals(1, res1.getProducts().size());
+        assertEquals("Bạc xỉu", res1.getProducts().get(0).getName());
+
+        PosMenuResponse res2 = posMenuService.getPosMenu("nuoc suoi", null, null);
+        assertEquals(1, res2.getProducts().size());
+        assertEquals("Nước suối", res2.getProducts().get(0).getName());
+
+        PosMenuResponse res3 = posMenuService.getPosMenu("khong ton tai", null, null);
+        assertTrue(res3.getProducts().isEmpty());
     }
 
     @Test
