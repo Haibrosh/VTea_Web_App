@@ -20,6 +20,7 @@ import {
 } from '@/types/pos';
 import { ValidateVoucherResponse } from '@/types/voucher';
 import { voucherService } from '@/services/voucherService';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface CartContextType {
   cartItems: CartItem[];
@@ -68,6 +69,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
   const lastValidatedSubtotalRef = useRef<number | null>(null);
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const prevUsernameRef = useRef<string | null | undefined>(undefined);
 
   // Load giỏ hàng từ localStorage nếu có
   useEffect(() => {
@@ -214,7 +217,29 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setAppliedVoucher(null);
     setVoucherError(null);
     lastValidatedSubtotalRef.current = null;
+    try {
+      localStorage.removeItem('vtea_pos_cart');
+    } catch {
+      // ignore
+    }
   }, []);
+
+  // Làm trống giỏ hàng khi đăng xuất hoặc đổi sang tài khoản khác
+  useEffect(() => {
+    if (isAuthLoading) return;
+
+    const currentUsername = user?.username ?? null;
+    if (currentUsername === null) {
+      clearCart();
+    } else if (
+      prevUsernameRef.current !== undefined &&
+      prevUsernameRef.current !== null &&
+      prevUsernameRef.current !== currentUsername
+    ) {
+      clearCart();
+    }
+    prevUsernameRef.current = currentUsername;
+  }, [user?.username, isAuthLoading, clearCart]);
 
   // Tăng/giảm số lượng 1 topping trên dòng giỏ hàng
   const updateToppingInCart = (
