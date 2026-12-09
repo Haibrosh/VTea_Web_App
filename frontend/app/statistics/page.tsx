@@ -55,9 +55,26 @@ const formatCurrency = (val: number) => {
   return new Intl.NumberFormat('vi-VN').format(val);
 };
 
+const formatDateInput = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getDefaultDateRange = () => {
+  const now = new Date();
+  const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  return {
+    startDate: formatDateInput(firstDayOfMonth),
+    endDate: formatDateInput(now),
+  };
+};
+
 export default function StatisticsPage() {
-  const [startDate, setStartDate] = useState('2026-06-01');
-  const [endDate, setEndDate] = useState('2026-06-16');
+  const defaultRange = getDefaultDateRange();
+  const [startDate, setStartDate] = useState(defaultRange.startDate);
+  const [endDate, setEndDate] = useState(defaultRange.endDate);
 
   // Dữ liệu thực từ API
   const [revenueData, setRevenueData] = useState<RevenueStatisticsResponseDto | null>(null);
@@ -108,25 +125,26 @@ export default function StatisticsPage() {
 
   useEffect(() => {
     let isMounted = true;
+    const { startDate: initialStart, endDate: initialEnd } = getDefaultDateRange();
 
     Promise.all([
       statisticsService.getRevenueStatistics({
-        startDate: '2026-06-01',
-        endDate: '2026-06-16',
+        startDate: initialStart,
+        endDate: initialEnd,
         groupBy: 'DAY',
       }),
       statisticsService.getTopSellingProducts({
-        startDate: '2026-06-01',
-        endDate: '2026-06-16',
+        startDate: initialStart,
+        endDate: initialEnd,
         limit: 5,
       }),
       statisticsService.getCategoryProportions({
-        startDate: '2026-06-01',
-        endDate: '2026-06-16',
+        startDate: initialStart,
+        endDate: initialEnd,
       }),
       statisticsService.getStaffPerformance({
-        startDate: '2026-06-01',
-        endDate: '2026-06-16',
+        startDate: initialStart,
+        endDate: initialEnd,
       }),
     ])
       .then(([revResult, topResult, catResult, staffResult]) => {
