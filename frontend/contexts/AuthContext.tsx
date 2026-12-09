@@ -43,6 +43,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     clearAuth();
+    try {
+      localStorage.removeItem('vtea_pos_cart');
+    } catch {
+      // ignore
+    }
     setToken(null);
     setUser(null);
     router.push('/login');

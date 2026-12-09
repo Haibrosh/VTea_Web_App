@@ -232,8 +232,8 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Checkbox hiện mật khẩu & Quên mật khẩu */}
-            <div className="flex items-center justify-between text-xs pt-1">
+            {/* Checkbox hiện mật khẩu */}
+            <div className="flex items-center text-xs pt-1">
               <label className="flex items-center gap-2 cursor-pointer select-none text-gray-600 hover:text-gray-900 transition-colors">
                 <input
                   type="checkbox"
@@ -243,13 +243,6 @@ export default function LoginPage() {
                 />
                 <span>Hiển thị mật khẩu</span>
               </label>
-
-              <button
-                type="button"
-                className="font-medium text-[#0B3B2C] hover:text-[#D8B56A] transition-colors"
-              >
-                Quên mật khẩu?
-              </button>
             </div>
 
             {/* Nút Đăng nhập */}
