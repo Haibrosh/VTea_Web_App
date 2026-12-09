@@ -14,7 +14,10 @@ import com.kiemchung.vtea.domain.repository.ToppingRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -22,6 +25,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class PosMenuServiceImpl implements PosMenuService {
+
+    private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
@@ -52,9 +57,13 @@ public class PosMenuServiceImpl implements PosMenuService {
                 .map(this::mapCategoryToResponse)
                 .collect(Collectors.toList());
 
+        String normalizedAccentKeyword = normalizedKeyword != null ? normalizeVietnamese(normalizedKeyword) : null;
+
         List<PosProductResponse> products = productRepository
-                .searchAvailableProductsForPos(normalizedKeyword, categoryId, normalizedCatName)
+                .searchAvailableProductsForPos(null, categoryId, normalizedCatName)
                 .stream()
+                .filter(product -> normalizedAccentKeyword == null
+                        || normalizeVietnamese(product.getName()).contains(normalizedAccentKeyword))
                 .map(this::mapProductToResponse)
                 .collect(Collectors.toList());
 
@@ -63,6 +72,19 @@ public class PosMenuServiceImpl implements PosMenuService {
                 .collect(Collectors.toList());
 
         return new PosMenuResponse(categories, products, toppings);
+    }
+
+    private String normalizeVietnamese(String input) {
+        if (input == null) {
+            return "";
+        }
+        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return DIACRITICS_PATTERN.matcher(decomposed)
+                .replaceAll("")
+                .replace('đ', 'd')
+                .replace('Đ', 'd')
+                .toLowerCase(Locale.ROOT)
+                .trim();
     }
 
     private CategoryResponse mapCategoryToResponse(Category category) {
