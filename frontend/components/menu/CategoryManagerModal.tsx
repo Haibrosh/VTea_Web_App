@@ -176,7 +176,7 @@ export default function CategoryManagerModal({
           </div>
 
           {/* Table */}
-          <div className="bg-surface border border-border rounded-[var(--radius-card)] overflow-hidden shadow-soft">
+          <div className="bg-surface border border-border rounded-[var(--radius-card)] overflow-hidden shadow-soft shrink-0">
             <table className="w-full text-sm text-left">
               <thead className="bg-cream-50 text-muted font-bold border-b border-border">
                 <tr>
